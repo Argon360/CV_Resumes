@@ -1,0 +1,114 @@
+name: Build & Release CV PDFs
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (leave blank to update rolling 'latest' release)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-pdfs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright & Chromium
+        run: |
+          python -m pip install --upgrade pip playwright
+          playwright install chromium
+          playwright install-deps chromium
+
+      - name: Render CV PDFs
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+
+          root = Path.cwd()
+          out_dir = root / "dist"
+          out_dir.mkdir(exist_ok=True)
+
+          html_files = [
+              "Dhiraj_Patil_NetworkEng.html",
+              "Dhiraj_Patil_NetworkEng_Full.html",
+              "Dhiraj_Patil_CyberSecurity.html",
+              "Dhiraj_Patil_CyberSecurity_Full.html",
+          ]
+
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              page = browser.new_page()
+              for name in html_files:
+                  src = root / name
+                  dst = out_dir / f"{src.stem}.pdf"
+                  page.goto(src.as_uri(), wait_until="networkidle")
+                  page.evaluate("() => document.fonts.ready")
+                  page.pdf(
+                      path=str(dst),
+                      format="A4",
+                      print_background=True,
+                      prefer_css_page_size=True,
+                      margin={"top": "0", "right": "0", "bottom": "0", "left": "0"},
+                  )
+                  size = dst.stat().st_size
+                  assert size > 0, f"Empty PDF generated: {dst}"
+                  print(f"Rendered {dst.name} ({size:,} bytes)")
+              browser.close()
+          PY
+
+      - name: Verify PDFs
+        run: |
+          ls -lh dist/*.pdf
+          test "$(ls -1 dist/*.pdf | wc -l)" -eq 4
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          STAMP="$(date -u '+%Y-%m-%d %H:%M UTC')"
+          if [[ -n "${INPUT_TAG}" ]]; then
+            TAG="${INPUT_TAG}"
+            TITLE="CV PDFs ${TAG}"
+            NOTES="Automated A4 PDF build from \`${GITHUB_SHA::7}\` at ${STAMP}."
+          else
+            TAG="latest"
+            TITLE="Latest CV PDFs"
+            NOTES="Latest automated A4 PDF build from \`master\` (\`${GITHUB_SHA::7}\`) at ${STAMP}."
+          fi
+
+          git tag -f "${TAG}" "${GITHUB_SHA}"
+          git push origin "refs/tags/${TAG}" --force
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release edit "${TAG}" \
+              --title "${TITLE}" \
+              --notes "${NOTES}" \
+              --latest
+            gh release upload "${TAG}" dist/*.pdf --clobber
+          else
+            gh release create "${TAG}" dist/*.pdf \
+              --title "${TITLE}" \
+              --notes "${NOTES}" \
+              --latest
+          fi
