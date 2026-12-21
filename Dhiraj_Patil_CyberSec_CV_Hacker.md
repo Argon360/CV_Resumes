@@ -37,8 +37,8 @@ Dynamic Network Support Executive with hands-on enterprise production support ex
 
 ## // PROFESSIONAL OPERATIONS
 
-### 1. Microsense Networks | Network Support Executive
-> `May 2026 - Present` | `Location: ITC Grand Central Hotel`
+### 1. Quess Corp Limited | Network Support Executive
+> `May 2026 - Present` | `Location: ITC Grand Central Hotel` | `Payroll transitioned from Microsense Networks (Sep 2026)`
 *   Support a live, high-traffic enterprise network, ensuring network security and uptime for hospitality operations.
 *   Troubleshoot client wireless connectivity, captive portal redirect failures, and RADIUS authentication.
 *   Perform deep packet analysis using Wireshark to isolate network anomalies, latency, and rogue traffic.
